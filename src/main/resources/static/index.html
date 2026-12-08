@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Student Manager</title>
+    <style>
+        body {
+            max-width: 900px;
+            margin: 35px auto;
+            padding: 0 16px;
+            font-family: system-ui, sans-serif;
+        }
+
+        form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 20px 0;
+        }
+
+        input {
+            padding: 10px;
+            min-width: 160px;
+            flex: 1;
+        }
+
+        button {
+            padding: 10px 14px;
+            cursor: pointer;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        th,
+        td {
+            border: 1px solid #ddd;
+            padding: 10px;
+            text-align: left;
+        }
+
+        th {
+            background: #f3f3f3;
+        }
+
+        #message {
+            min-height: 24px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Student Management System</h1>
+    <p>Add, edit, and delete students using a Spring Boot backend.</p>
+    <form id="studentForm">
+        <input id="name" name="name" placeholder="Student name" required>
+        <input id="email" name="email" type="email" placeholder="Email" required>
+        <input id="course" name="course" placeholder="Course" required>
+        <button id="submitButton" type="submit">Add student</button>
+        <button id="cancelButton" type="button" hidden>Cancel edit</button>
+    </form>
+    <p id="message" aria-live="polite"></p>
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Course</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="students"></tbody>
+    </table>
+
+    <script>
+        const api = '/api/students';
+        const form = document.getElementById('studentForm');
+        const rows = document.getElementById('students');
+        const message = document.getElementById('message');
+        const submitButton = document.getElementById('submitButton');
+        const cancelButton = document.getElementById('cancelButton');
+        let editingId = null;
+
+        function resetForm() {
+            form.reset();
+            editingId = null;
+            submitButton.textContent = 'Add student';
+            cancelButton.hidden = true;
+        }
+        cancelButton.addEventListener('click', resetForm);
+
+        async function loadStudents() {
+            const response = await fetch(api);
+            if (!response.ok) throw new Error('Could not load students');
+            const students = await response.json();
+            rows.replaceChildren();
+            for (const student of students) {
+                const tr = document.createElement('tr');
+                for (const value of [student.id, student.name, student.email, student.course]) {
+                    const td = document.createElement('td');
+                    td.textContent = String(value); // Treat student values as plain text.
+                    tr.append(td);
+                }
+                const actions = document.createElement('td');
+                const edit = document.createElement('button');
+                edit.textContent = 'Edit';
+                edit.addEventListener('click', () => {
+                    editingId = student.id;
+                    form.elements.name.value = student.name;
+                    form.elements.email.value = student.email;
+                    form.elements.course.value = student.course;
+                    submitButton.textContent = 'Save changes';
+                    cancelButton.hidden = false;
+                });
+                const remove = document.createElement('button');
+                remove.textContent = 'Delete';
+                remove.addEventListener('click', async () => {
+                    if (!confirm('Delete ' + student.name + '?')) return;
+                    try {
+                        const response = await fetch(api + '/' + student.id, { method: 'DELETE' });
+                        if (!response.ok) throw new Error('Delete failed');
+                        if (editingId === student.id) resetForm();
+                        message.textContent = 'Student deleted.';
+                        await loadStudents();
+                    } catch (error) {
+                        message.textContent = error.message;
+                    }
+                });
+                actions.append(edit, document.createTextNode(' '), remove);
+                tr.append(actions);
+                rows.append(tr);
+            }
+        }
+
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const student = {
+                name: form.elements.name.value.trim(),
+                email: form.elements.email.value.trim(),
+                course: form.elements.course.value.trim()
+            };
+            const url = editingId === null ? api : api + '/' + editingId;
+            const method = editingId === null ? 'POST' : 'PUT';
+            try {
+                const response = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(student)
+                });
+                if (!response.ok) throw new Error('Save failed (HTTP ' + response.status + ')');
+                message.textContent = editingId === null ? 'Student added.' : 'Student updated.';
+                resetForm();
+                await loadStudents();
+            } catch (error) {
+                message.textContent = error.message;
+            }
+        });
+        loadStudents().catch(error => { message.textContent = error.message; });
+    </script>
+</body>
+
+</html>
